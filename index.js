@@ -18,9 +18,10 @@ const { applyBypassBan, applyPointWarning } = require("./moderation/applyWarn.js
 
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages],
 });
 
+require("./automod").install(client);
 async function sendPrideEvent(interaction, eventName) {
   const baseUrl = (process.env.PRIDE_API_URL || "").replace(/\/$/, "");
   const key = process.env.PRIDE_API_KEY;
@@ -96,6 +97,8 @@ async function processDueUnbans() {
 
 client.on("interactionCreate", async (interaction) => {
   try {
+    if(interaction.isButton()&&interaction.customId.startsWith("sloth:review:"))return await require("./commands/verification.js").review(interaction);
+    if(interaction.isModalSubmit()&&interaction.customId.startsWith("sloth:decision:"))return await require("./commands/verification.js").modal(interaction);
     if(interaction.isButton()&&interaction.customId==="sloth:verify")return await require("./commands/verification.js").button(interaction);
     // Slash commands
     if (interaction.isChatInputCommand()) {

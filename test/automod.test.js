@@ -1,0 +1,16 @@
+const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),make=require("../website/automod"),{tracker}=require("../automod");
+const id=n=>String(100000000000000000n+BigInt(n));
+test("spam threshold and time window",()=>{const hit=tracker();assert.equal(hit("a",0,3,5),false);assert.equal(hit("a",1000,3,5),false);assert.equal(hit("b",1000,3,5),false);assert.equal(hit("a",6000,3,5),false);assert.equal(hit("a",6100,3,5),false);assert.equal(hit("a",6200,3,5),true);});
+test("jail persists roles, honors hierarchy, and restores after settings changes",async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"jail-"));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const guildId=id(1),owner=id(2),bot=id(3),target=id(4),intruder=id(5),jail=id(6),regular=id(7),botRole=id(8),managed=id(9);
+ const roles=[{id:guildId,position:0,permissions:"0"},{id:jail,position:1,permissions:"1024"},{id:regular,position:2,permissions:"1024"},{id:botRole,position:10,permissions:"268435456"},{id:managed,position:1,permissions:"0",managed:true}];
+ const members={[owner]:[],[bot]:[botRole],[target]:[regular,managed],[intruder]:[]},s={};const calls=[];
+ const discord=async(p,m="GET",b)=>{if(p==="/users/@me")return {id:bot};const user=p.split("/").pop();if(m==="PATCH"){calls.push(b.roles);members[user]=b.roles;}return {user:{id:user,bot:user===bot},roles:members[user]};};
+ const service=make({guildId,dataDir:dir,discord,serverInfo:async()=>({guild:{owner_id:owner},roles}),settings:()=>s,save:x=>Object.assign(s,x),isOwner:u=>u.id===owner,audit:()=>{}});
+ const conf={enabled:true,count:6,seconds:5,minutes:10,exemptRoles:[],jailRole:jail,jailStaffRoles:[]};
+ await assert.rejects(service.configure({...conf,jailRole:botRole}),/non-privileged/);await service.configure(conf);
+ await assert.rejects(service.jail(intruder,target,"jail","test"),/permission/);
+ await service.jail(owner,target,"jail","test");assert.deepEqual(calls[0],[managed,jail]);
+ await service.configure({...conf,jailRole:""});await service.jail(owner,target,"unjail","test");assert.deepEqual(calls[1],[managed,regular]);
+});

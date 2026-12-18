@@ -9,7 +9,7 @@ module.exports=function verification({guildId,dataDir,discord,serverInfo,setting
  const write=rows=>{fs.mkdirSync(dataDir,{recursive:true});fs.writeFileSync(file+".tmp",JSON.stringify(rows),{mode:0o600});fs.renameSync(file+".tmp",file)};
  let tail=Promise.resolve();const serial=fn=>{const task=tail.then(fn,fn);tail=task.catch(()=>{});return task};
  const cfg=()=>settings().verification||{};
- async function member(id){if(!isId(id))throw Error("Invalid member ID.");const m=await discord("/guilds/"+guildId+"/members/"+id);if(m.user?.bot)throw Error("Bot accounts cannot verify.");return {id,username:m.user.global_name||m.user.username,roles:m.roles||[]};}
+ async function member(id){if(!isId(id))throw Error("Invalid member ID.");const m=await discord("/guilds/"+guildId+"/members/"+id);if(!m.user||m.user.id!==id||m.user.bot)throw Error("Only current human members can verify.");return {id,username:m.user.global_name||m.user.username,roles:m.roles||[]};}
  async function validate(input){
   const g=await serverInfo(true),channels=await discord("/guilds/"+guildId+"/channels"),roles=g.roles;
   const category=channels.find(c=>c.id===input.category&&c.type===4),panel=channels.find(c=>c.id===input.panelChannel&&c.type===0);
@@ -30,7 +30,8 @@ module.exports=function verification({guildId,dataDir,discord,serverInfo,setting
  const bot=await discord("/users/@me"),perms=(V|S|H).toString(),overwrites=[{id:guildId,type:0,deny:V.toString()},{id,type:1,allow:perms},{id:bot.id,type:1,allow:(V|S|H|16n).toString()},...c.reviewerRoles.map(r=>({id:r,type:0,allow:perms}))];
  const ch=await discord("/guilds/"+guildId+"/channels","POST",{name:"verify-"+id.slice(-8),type:0,parent_id:c.category,permission_overwrites:overwrites,topic:"Sloth private verification ticket"});
  const t={id:ch.id,userId:id,status:"open",createdAt:new Date().toISOString(),verifiedRole:c.verifiedRole,reviewerRoles:c.reviewerRoles};rows.push(t);write(rows);
- const text=message("Verification ticket", "Member: <@"+id+">\n"+c.questions+"\nStaff: approve or deny with /verification decide or the dashboard.");
+ const text=message("Verification ticket", "Member: <@"+id+">\n"+c.questions+"\nStaff: use the buttons below or the dashboard.");
+ text.components[0].components.push({type:1,components:[{type:2,style:3,label:"Approve",custom_id:"sloth:review:approved"},{type:2,style:4,label:"Deny",custom_id:"sloth:review:denied"}]});
  try{await discord("/channels/"+ch.id+"/messages","POST",text);}catch(e){console.error("Verification welcome message failed",e.message);}
  audit({actor:id,event:"verification.opened",target:ch.id,category:"access"});return t;
  });}
