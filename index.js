@@ -98,6 +98,7 @@ async function processDueUnbans() {
 client.on("interactionCreate", async (interaction) => {
   try {
     if(interaction.isButton()&&interaction.customId.startsWith("sloth:review:"))return await require("./commands/verification.js").review(interaction);
+    if(interaction.isModalSubmit()&&interaction.customId.startsWith("sloth:questionnaire:"))return await require("./commands/verification.js").submitForm(interaction);
     if(interaction.isModalSubmit()&&interaction.customId.startsWith("sloth:decision:"))return await require("./commands/verification.js").modal(interaction);
     if(interaction.isButton()&&interaction.customId==="sloth:verify")return await require("./commands/verification.js").button(interaction);
     // Slash commands
@@ -218,4 +219,5 @@ client.on("interactionCreate", async (interaction) => {
   }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+// Do not request a privileged intent unless the application has it enabled.
+(async()=>{try{const r=await fetch("https://discord.com/api/v10/oauth2/applications/@me",{headers:{Authorization:"Bot "+process.env.DISCORD_TOKEN},signal:AbortSignal.timeout(8000)});if(r.ok){const app=await r.json();if((Number(app.flags)||0)&((1<<18)|(1<<19))){client.options.intents.add(GatewayIntentBits.MessageContent);console.log("AutoMod message content enabled.");}else console.log("AutoMod content filters require Message Content Intent in the Discord developer portal.");}}catch(e){console.warn("Could not check Message Content Intent; using rate filters.");}await client.login(process.env.DISCORD_TOKEN);})().catch(e=>{console.error("Discord login failed",e.message);process.exit(1);});

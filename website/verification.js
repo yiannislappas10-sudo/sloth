@@ -19,18 +19,20 @@ module.exports=function verification({guildId,dataDir,discord,serverInfo,setting
   if(BigInt(role.permissions)&dangerous)throw Error("Verified role must not have administrative or moderation permissions.");
   const bot=await discord("/users/@me"),botMember=await discord("/guilds/"+guildId+"/members/"+bot.id);
   if(role.position>=Math.max(0,...roles.filter(r=>botMember.roles.includes(r.id)).map(r=>r.position)))throw Error("Sloth's role must be above the verified role.");
-  return {category:category.id,panelChannel:panel.id,verifiedRole:role.id,reviewerRoles,title:String(input.title||"Verification").slice(0,100),description:String(input.description||"Open a private ticket to get verified.").slice(0,1500),questions:String(input.questions||"Please introduce yourself and provide your Roblox username.").slice(0,1500)};
+  const questionnaire=Array.isArray(input.questionnaire)?input.questionnaire.map(q=>String(q).trim()).filter(Boolean):[];if(questionnaire.length>5||questionnaire.some(q=>q.length>45))throw Error("Use up to 5 questions, each up to 45 characters.");
+  return {questionnaire,category:category.id,panelChannel:panel.id,verifiedRole:role.id,reviewerRoles,title:String(input.title||"Verification").slice(0,100),description:String(input.description||"Open a private ticket to get verified.").slice(0,1500),questions:String(input.questions||"Please introduce yourself and provide your Roblox username.").slice(0,1500)};
  }
  async function configure(input){return serial(async()=>{const v=await validate(input),s=settings();const old=s.verification||{};s.verification={...v,panelMessage:old.panelChannel===v.panelChannel?old.panelMessage:null};save(s);return s.verification;});}
  async function publish(){return serial(async()=>{const c=await validate(cfg()),s=settings(),old=s.verification;let m;
   if(old.panelMessage){try{m=await discord("/channels/"+c.panelChannel+"/messages/"+old.panelMessage,"PATCH",message(c.title,c.description,true))}catch(e){if(!String(e.message).includes("404"))throw e;}}
   if(!m)m=await discord("/channels/"+c.panelChannel+"/messages","POST",message(c.title,c.description,true));s.verification={...old,panelMessage:m.id};save(s);return m.id;
  });}
- async function open(id,channelId){return serial(async()=>{const c=await validate(cfg()),m=await member(id);if(channelId&&channelId!==c.panelChannel)throw Error("This verification opener is no longer active.");if(m.roles.includes(c.verifiedRole))throw Error("You already have the verified role.");const rows=read(),old=rows.find(t=>t.userId===id&&t.status==="open");if(old)return old;if(rows.some(t=>t.userId===id&&t.closedAt&&Date.now()-Date.parse(t.closedAt)<300000))throw Error("Please wait five minutes before opening another ticket.");
+ async function open(id,channelId,answers,questionnaire){return serial(async()=>{const c=await validate(cfg()),m=await member(id);if(channelId&&channelId!==c.panelChannel)throw Error("This verification opener is no longer active.");if(m.roles.includes(c.verifiedRole))throw Error("You already have the verified role.");const rows=read(),old=rows.find(t=>t.userId===id&&t.status==="open");if(old)return old;const qs=c.questionnaire||[];if(qs.length&&(!Array.isArray(questionnaire)||JSON.stringify(qs)!==JSON.stringify(questionnaire)||!Array.isArray(answers)||answers.length!==qs.length||answers.some(a=>typeof a!=="string"||!a.trim()||a.length>400)))throw Error("Please reopen the verification form and answer every question.");const responses=qs.map((q,n)=>({question:q,answer:answers[n].trim()}));if(rows.some(t=>t.userId===id&&t.closedAt&&Date.now()-Date.parse(t.closedAt)<300000))throw Error("Please wait five minutes before opening another ticket.");
  const bot=await discord("/users/@me"),perms=(V|S|H).toString(),overwrites=[{id:guildId,type:0,deny:V.toString()},{id,type:1,allow:perms},{id:bot.id,type:1,allow:(V|S|H|16n).toString()},...c.reviewerRoles.map(r=>({id:r,type:0,allow:perms}))];
  const ch=await discord("/guilds/"+guildId+"/channels","POST",{name:"verify-"+id.slice(-8),type:0,parent_id:c.category,permission_overwrites:overwrites,topic:"Sloth private verification ticket"});
- const t={id:ch.id,userId:id,status:"open",createdAt:new Date().toISOString(),verifiedRole:c.verifiedRole,reviewerRoles:c.reviewerRoles};rows.push(t);write(rows);
+ const t={id:ch.id,userId:id,status:"open",createdAt:new Date().toISOString(),verifiedRole:c.verifiedRole,reviewerRoles:c.reviewerRoles,responses};rows.push(t);write(rows);
  const text=message("Verification ticket", "Member: <@"+id+">\n"+c.questions+"\nStaff: use the buttons below or the dashboard.");
+ if(responses.length)for(const r of responses)text.components[0].components.push({type:10,content:"**"+r.question+"**\n"+r.answer});
  text.components[0].components.push({type:1,components:[{type:2,style:3,label:"Approve",custom_id:"sloth:review:approved"},{type:2,style:4,label:"Deny",custom_id:"sloth:review:denied"}]});
  try{await discord("/channels/"+ch.id+"/messages","POST",text);}catch(e){console.error("Verification welcome message failed",e.message);}
  audit({actor:id,event:"verification.opened",target:ch.id,category:"access"});return t;
@@ -43,5 +45,5 @@ module.exports=function verification({guildId,dataDir,discord,serverInfo,setting
  try{await discord("/channels/"+t.id+"/permissions/"+t.userId,"PUT",{type:1,allow:(V|H).toString(),deny:S.toString()});await discord("/channels/"+t.id+"/messages","POST",message("Verification "+decision,t.reason));}catch(e){console.error("Verification channel update failed",e.message);}
  audit({actor,event:"verification."+decision,target:t.userId,category:"access",details:{ticket:t.id}});return t;
  });}
- return {cfg,list:read,configure,publish,open,decide};
+ return {cfg,list:read,configure,publish,open,decide,async form(id,channelId){await member(id);const c=cfg();if(channelId&&channelId!==c.panelChannel)throw Error("This verification opener is no longer active.");return {questions:c.questionnaire||[],existing:read().find(t=>t.userId===id&&t.status==="open")?.id||null};}};
 };
