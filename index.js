@@ -96,6 +96,7 @@ async function processDueUnbans() {
 
 client.on("interactionCreate", async (interaction) => {
   try {
+    if(interaction.isButton()&&interaction.customId==="sloth:verify")return await require("./commands/verification.js").button(interaction);
     // Slash commands
     if (interaction.isChatInputCommand()) {
       void sendPrideEvent(interaction, "command:" + interaction.commandName);

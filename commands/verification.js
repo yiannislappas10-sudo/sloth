@@ -1,0 +1,9 @@
+const {SlashCommandBuilder,MessageFlags}=require("discord.js");
+async function call(interaction,options){
+ const secret=process.env.SLOTH_WEBHOOK_SECRET;
+ if(!secret||!process.env.GUILD_ID||interaction.guildId!==process.env.GUILD_ID)throw Error("Verification isn't configured for this server.");
+ const r=await fetch("https://sloth-website-production.up.railway.app/api/verification/bot",{method:"POST",headers:{"Content-Type":"application/json","X-Sloth-Secret":secret},body:JSON.stringify({guildId:interaction.guildId,userId:interaction.user.id,...options}),signal:AbortSignal.timeout(20000)});
+ const d=await r.json();if(!r.ok)throw Error(d.error||"Verification failed.");return d.ticket;
+}
+async function run(interaction,options){await interaction.deferReply({flags:MessageFlags.Ephemeral});try{const t=await call(interaction,options);await interaction.editReply(options.action==="open"?"Your private verification ticket: <#"+t.id+">":"Verification "+t.status+".");}catch(e){await interaction.editReply(e.message||"Verification failed.");}}
+module.exports={data:new SlashCommandBuilder().setName("verification").setDescription("Open or review a verification ticket").setDMPermission(false).addSubcommand(x=>x.setName("open").setDescription("Open a private verification ticket")).addSubcommand(x=>x.setName("decide").setDescription("Approve or deny this verification ticket").addStringOption(o=>o.setName("decision").setDescription("Decision").setRequired(true).addChoices({name:"Approve",value:"approved"},{name:"Deny",value:"denied"})).addStringOption(o=>o.setName("reason").setDescription("Decision reason").setRequired(true).setMaxLength(1000))),execute(i){return run(i,i.options.getSubcommand()==="open"?{action:"open"}:{action:"decide",ticketId:i.channelId,decision:i.options.getString("decision"),reason:i.options.getString("reason")});},button(i){return run(i,{action:"open",channelId:i.channelId});}};
