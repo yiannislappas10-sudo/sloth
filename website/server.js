@@ -96,7 +96,7 @@ if(p==="/api/directory"&&req.method==="GET"){const c=await gate(req,res,"view_di
 if(p==="/api/activity"&&req.method==="GET"){const c=await gate(req,res,"view_activity");if(!c)return;const d=staffData(),all=can(c.user,"view_all_activity",c.settings);return send(res,200,{activity:d.activity.filter(x=>x.actor===c.user.id||(all&&!String(x.event||"").startsWith("task."))).slice(0,300)});}
 return send(res,404,{error:"API route not found."});}
 const {authorized:authorizeAppeal,createAppealUnban}=require("./appeal-unban");
-const processAppealUnban=createAppealUnban({guildId,dataDir,discord,serverInfo,settings,audit});
+const processAppealUnban=createAppealUnban({guildId,dataDir,discord,serverInfo,settings,audit,automod});
 async function handle(req,res){const u=new URL(req.url,"http://localhost"),p=u.pathname;
 if(p==="/api/appeal/unban"){
  if(req.method!=="POST"||req.headers["x-control-panel-user"]!==undefined)return send(res,404,{error:"Unknown operation."});

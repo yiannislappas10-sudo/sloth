@@ -18,14 +18,14 @@ module.exports=function({guildId,dataDir,discord,serverInfo,settings,save,isOwne
  let tail=Promise.resolve();const serial=fn=>{const job=tail.then(fn,fn);tail=job.catch(()=>{});return job;};
  const member=id=>discord("/guilds/"+guildId+"/members/"+id);
  async function configure(input){return serial(async()=>{const g=await serverInfo(true),c=normalize(input,g.roles,guildId);if(c.jailRole){const bot=await discord("/users/@me"),m=await member(bot.id),top=Math.max(0,...g.roles.filter(r=>m.roles.includes(r.id)).map(r=>r.position));if(g.roles.find(r=>r.id===c.jailRole).position>=top)throw Error("Move Sloth's role above the jail role.");}const s=settings();s.automod=c;save(s);return c;});}
- async function jail(actor,target,action,reason,minutes,automatic=false){return serial(async()=>{
+ async function jail(actor,target,action,reason,minutes,automatic=false,expectedAt){return serial(async()=>{
  if((!automatic&&!validId(actor))||!validId(target)||actor===target||!["jail","unjail"].includes(action)||!String(reason||"").trim())throw Error("Choose a different member and enter a reason.");
  const g=await serverInfo(true),c=cfg(),records=read(),old=records[target],a=automatic?null:await member(actor),m=await member(target),bot=await discord("/users/@me"),bm=await member(bot.id),role=id=>g.roles.find(r=>r.id===id),top=ids=>Math.max(0,...ids.map(id=>role(id)?.position||0));
  const perms=ids=>[guildId,...ids].reduce((p,id)=>p|BigInt(role(id)?.permissions||0),0n);
  if(a?.user?.bot||m.user?.bot||isOwner({id:target})||target===g.guild.owner_id||(perms(m.roles)&8n))throw Error("This member is protected.");
  if(!automatic&&!isOwner({id:actor})&&(!(perms(a.roles)&(8n|268435456n))&&!a.roles.some(r=>c.jailStaffRoles.includes(r))||top(a.roles)<=top(m.roles)))throw Error("You do not have jail permission or sufficient role hierarchy.");
  if(top(bm.roles)<=top(m.roles)||!(perms(bm.roles)&(8n|268435456n)))throw Error("Sloth needs Manage Roles and a higher role.");
- const botTop=top(bm.roles);if(automatic&&(!old||!old.expiresAt||Date.parse(old.expiresAt)>Date.now()||action!=="unjail"))return {ok:false};reason=String(reason).trim().slice(0,400);
+ const botTop=top(bm.roles);if(automatic==="appeal"&&(!old||old.at!==expectedAt||action!=="unjail"))return {ok:false,code:"punishment_changed"};if(automatic===true&&(!old||!old.expiresAt||Date.parse(old.expiresAt)>Date.now()||action!=="unjail"))return {ok:false};reason=String(reason).trim().slice(0,400);
  if(action==="jail"){
  if(old)throw Error("Member already has a jail record; use /unjail first.");
  const jr=role(c.jailRole);if(!jr||jr.managed||jr.position>=botTop||jr.id===guildId||(BigInt(jr.permissions)&~safeRoleMask)!==0n)throw Error("Configure a safe jail role first.");
@@ -51,6 +51,6 @@ module.exports=function({guildId,dataDir,discord,serverInfo,settings,save,isOwne
  await discord("/guilds/"+guildId+"/members/"+target,"PATCH",{communication_disabled_until:new Date(now+minutes*60000).toISOString()},"Sloth AutoMod: "+reason);
  rows[target]={count,at:now,event};fs.mkdirSync(dataDir,{recursive:true});fs.writeFileSync(strikeFile+".tmp",JSON.stringify(rows),{mode:0o600});fs.renameSync(strikeFile+".tmp",strikeFile);audit({actor:"system",target,event:"automod."+reason,category:"moderation",details:{count,minutes}});return {ok:true,count,minutes};
  });}
- return {cfg,configure,jail,releaseDue,strike};
+ return {cfg,configure,jail,releaseDue,strike,jailRecord:target=>read()[target],appealRelease:(target,expectedAt,reason)=>jail("system",target,"unjail",reason,undefined,"appeal",expectedAt)};
 };
 module.exports.normalize=normalize;

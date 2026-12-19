@@ -19,3 +19,26 @@ test("Sloth unbans first and creates one durable single-use invite; no replay un
   banned=true;assert.deepEqual(await createAppealUnban(options)(i),{status:"ban_changed"});assert.equal(deletes,1);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test("action signature cannot be changed and timeout removal is durable",async()=>{
+ const i={sourceGuildId:source,caseId:"2",roundId:"9",userId,issuedAt:Date.now(),action:"timeout"},secret="test-secret",sig=crypto.createHmac("sha256",secret).update(signedBody(i)).digest("hex");
+ assert.equal(authorized(i,sig,secret),true);assert.equal(authorized({...i,action:"ban"},sig,secret),false);assert.equal(authorized({...i,action:"admin"},sig,secret),false);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sloth-timeout-"));let until=new Date(Date.now()+600000).toISOString(),patches=0;
+ const options={guildId,dataDir:dir,discord:async(p,m,b)=>{assert.match(p,/\/members\//);if(m==="PATCH"){assert.equal(b.communication_disabled_until,null);patches++;until=null;}return {communication_disabled_until:until,roles:[]};},audit:()=>{}};
+ try{
+  assert.deepEqual(await createAppealUnban(options)(i),{status:"ready"});
+  assert.deepEqual(await createAppealUnban(options)(i),{status:"ready"});assert.equal(patches,1);
+  until=new Date(Date.now()+1200000).toISOString();
+  assert.deepEqual(await createAppealUnban(options)(i),{status:"punishment_changed"});assert.equal(patches,1);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test("jail resolution uses the saved jail identity and restores through automod",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sloth-jail-"));let record={at:"original",role:"jail"},calls=0;
+ const options={guildId,dataDir:dir,discord:async()=>({roles:record?["jail"]:[]}),automod:{jailRecord:()=>record,appealRelease:async(id,at)=>{assert.equal(id,userId);assert.equal(at,"original");record=null;calls++;return {ok:true};}},audit:()=>{}};
+ const i={sourceGuildId:source,caseId:"3",roundId:"4",userId,action:"jail"};
+ try{assert.deepEqual(await createAppealUnban(options)(i),{status:"ready"});assert.deepEqual(await createAppealUnban(options)(i),{status:"ready"});assert.equal(calls,1);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test("kick appeal never removes an existing ban",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sloth-kick-"));
+ const options={guildId,dataDir:dir,discord:async(p,m)=>{assert.match(p,/\/bans\//);assert.equal(m,undefined);return {reason:"Active ban"};},audit:()=>{}};
+ try{assert.deepEqual(await createAppealUnban(options)({sourceGuildId:source,caseId:"3",roundId:"5",userId,action:"kick"}),{status:"punishment_changed"});}finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
