@@ -1,5 +1,6 @@
+const { applyBan }=require("./temp-ban");
 const { getActionForPoints } = require("./escalate.js");
-const { addWarning, scheduleUnban, clearScheduledUnbans, getUser } = require("./store.js");
+const { addWarning, clearScheduledUnbans, getUser } = require("./store.js");
 const { notifyPunishment, prepareBanNotice } = require("../utils/punishment-notice.js");
 const { sendModLog } = require("../utils/modlog.js");
 
@@ -53,9 +54,8 @@ async function applyPointWarning({ client, guild, targetUser, offense, reason, m
       const finishNotice=await prepareBanNotice(client,guild.name,targetUser.id,reason,tier.label);
       let banned=false;
       try {
-        await guild.members.ban(targetUser.id, { reason: `${tier.label}: ${reason}` });
+        await applyBan(guild,targetUser.id,`${tier.label}: ${reason}`,{ms:tier.durationMs,label:tier.label});
         banned=true;
-        scheduleUnban(guild.id, targetUser.id, Date.now() + tier.durationMs);
         actionTaken = tier.label;
       } catch (err) {
         actionTaken = banned?tier.label+" (automatic release scheduling failed)":`${tier.label} (failed to apply: ${err.message})`;

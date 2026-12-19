@@ -52,10 +52,10 @@ function resetUser(guildId, userId) {
   save(data);
 }
 
-function scheduleUnban(guildId, userId, unbanAt) {
+function scheduleUnban(guildId, userId, unbanAt, expectedReason) {
   const data = load();
   data.scheduledUnbans=data.scheduledUnbans.filter(u=>u.guildId!==guildId||u.userId!==userId);
-  data.scheduledUnbans.push({ guildId, userId, unbanAt });
+  data.scheduledUnbans.push({ guildId, userId, unbanAt,...(expectedReason?{expectedReason}:{}) });
   save(data);
 }
 
@@ -74,5 +74,7 @@ function clearUnban(guildId, userId, unbanAt) {
 
 function clearScheduledUnbans(guildId,userId){const data=load();data.scheduledUnbans=data.scheduledUnbans.filter(u=>u.guildId!==guildId||u.userId!==userId);save(data);}
 
-module.exports = { clearScheduledUnbans, getUser, addWarning, resetUser, scheduleUnban, getDueUnbans, clearUnban };
+function scheduledUnban(guildId,userId){return load().scheduledUnbans.find(u=>u.guildId===guildId&&u.userId===userId);}
+
+module.exports = { scheduledUnban, clearScheduledUnbans, getUser, addWarning, resetUser, scheduleUnban, getDueUnbans, clearUnban };
 

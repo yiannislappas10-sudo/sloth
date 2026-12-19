@@ -13,6 +13,7 @@ const {
 } = require("discord.js");
 const { checkTarget,canConfirmPending }=require("./moderation/guard");
 const { getActionForPoints }=require("./moderation/escalate");
+const { releaseTemporaryBan }=require("./moderation/temp-ban");
 const { getDueUnbans, clearUnban,getUser } = require("./moderation/store.js");
 const { OFFENSES } = require("./moderation/config.js");
 const { getPending, deletePending } = require("./moderation/pending.js");
@@ -79,23 +80,28 @@ client.once("ready", async () => {
 
   const releaseDue=()=>void processDueUnbans().catch(e=>console.warn("Scheduled unban check failed",e.message));
   releaseDue();
-  setInterval(releaseDue, 5 * 60 * 1000); // then check every 5 minutes
+  setInterval(releaseDue, 15000).unref(); // then check every 5 minutes
 });
 
-// Automatically lifts any 7-day bans (scheduled by /warn) once their time is up.
-async function processDueUnbans() {
-  const due = getDueUnbans();
-  for (const entry of due) {
-    try {
-      const guild = await client.guilds.fetch(entry.guildId);
-      await guild.members.unban(entry.userId, "7-day ban expired");
-      console.log(`Auto-unbanned ${entry.userId} in guild ${entry.guildId}`);
-      clearUnban(entry.guildId, entry.userId, entry.unbanAt);
-    } catch (err) {
-      console.error(`Failed to auto-unban ${entry.userId}:`, err.message);
-      if(Number(err.code)===10026)clearUnban(entry.guildId,entry.userId,entry.unbanAt);
-    }
+// Release expired temporary bans without lifting a later, unrelated ban.
+let releasing=false;
+async function processDueUnbans(){
+ if(releasing)return;releasing=true;
+ try{
+ for(const entry of getDueUnbans()){
+  try{
+   const guild=await client.guilds.fetch(entry.guildId);
+   if(await releaseTemporaryBan(guild,entry)){
+    console.log("Auto-unbanned "+entry.userId+" in guild "+entry.guildId);
+    await require("./utils/modlog").sendModLog(client,{action:"Automatic unban",target:entry.userId,moderator:"Sloth",moderatorId:client.user.id,reason:"Temporary ban expired"});
+   }
+   clearUnban(entry.guildId,entry.userId,entry.unbanAt);
+  }catch(err){
+   console.error("Failed to auto-unban "+entry.userId+":",err.message);
+   if(Number(err.code)===10026)clearUnban(entry.guildId,entry.userId,entry.unbanAt);
   }
+ }
+ }finally{releasing=false;}
 }
 
 client.on("interactionCreate", async (interaction) => {

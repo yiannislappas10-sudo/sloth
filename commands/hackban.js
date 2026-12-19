@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { prepareBanNotice } = require("../utils/punishment-notice.js");
 const { checkTarget,isId } = require("../moderation/guard.js");
-const { clearScheduledUnbans } = require("../moderation/store.js");
+const { banDuration,applyBan } = require("../moderation/temp-ban");
 const { sendModLog } = require("../utils/modlog.js");
 
 module.exports = {
@@ -10,13 +10,15 @@ module.exports = {
     .setDescription("Ban a user by ID, even if they're not currently in the server.")
     .setDefaultMemberPermissions(null)
     .addStringOption((o) => o.setName("userid").setDescription("The user's Discord ID").setRequired(true))
-    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(400)),
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(400))
+    .addStringOption(o=>o.setName("duration").setDescription("Temporary ban, e.g. 2h, 7d, 4w; blank = permanent").setMaxLength(60)),
 
   async execute(interaction) {
     const userId = interaction.options.getString("userid");
     const reason = interaction.options.getString("reason");
 
     await interaction.deferReply();
+    let duration;try{duration=banDuration(interaction.options.getString("duration"));}catch(e){return interaction.editReply(e.message);}
 
     if (!isId(userId)) {
       await interaction.editReply("That doesn't look like a valid Discord user ID.");
@@ -24,9 +26,10 @@ module.exports = {
     }
 
     try{await checkTarget(interaction,userId,{allowMissing:true,capability:"bannable"});}catch(e){return interaction.editReply(e.message);}
-    const finishNotice = await prepareBanNotice(interaction.client, interaction.guild.name, userId, reason);
+    const finishNotice = await prepareBanNotice(interaction.client, interaction.guild.name, userId, reason,duration?.label||"Permanent");
+    let unbanAt;
     try {
-      await interaction.guild.members.ban(userId, { reason });
+      unbanAt=await applyBan(interaction.guild,userId,reason,duration);
     } catch (err) {
       await finishNotice(false);
       await interaction.editReply(`Couldn't hackban this ID: ${err.message}`);
@@ -34,17 +37,16 @@ module.exports = {
     }
 
     await finishNotice(true);
-    clearScheduledUnbans(interaction.guild.id,userId);
 
     await sendModLog(interaction.client, {
       action: "🔨 Hackban",
       target: `<@${userId}> (${userId})`,
       moderator: `${interaction.user.tag}`,
       moderatorId: interaction.user.id,
-      reason,
+      reason,extra:[{name:"Duration",value:duration?.label||"Permanent",inline:true}],
     });
 
-    await interaction.editReply(`User ID \`${userId}\` has been hackbanned.`);
+    await interaction.editReply(`User ID \`${userId}\` has been hackbanned.`+(unbanAt?" Automatic unban: <t:"+Math.floor(unbanAt/1000)+":F>.":" Permanent ban."));
   },
 };
 
