@@ -19,3 +19,16 @@ test("jail persists roles, honors hierarchy, and restores after settings changes
 });
 
 test("advanced detection matches actual domains and repeated messages, not lookalike domains",()=>{const hit=tracker(),dup=tracker(),c={mentionLimit:3,duplicateLimit:2,blockedDomains:["bad.example"],count:20,seconds:10},msg={author:{id:"a"},mentions:{users:new Set(),roles:new Set(),everyone:false},content:"https://bad.example.evil.test"};assert.equal(detect(c,msg,hit,dup,0),null);msg.content="https://sub.bad.example/path";assert.equal(detect(c,msg,hit,dup,1),"domain");msg.content=" repeated ";assert.equal(detect(c,msg,hit,dup,2),null);msg.content="REPEATED";assert.equal(detect(c,msg,hit,dup,3),"duplicate");msg.mentions.users=new Set([1,2,3]);assert.equal(detect(c,msg,hit,dup,4),"mentions");});
+
+test("simulation uses saved rules without mutating state and account-age/raid windows are bounded",()=>{
+ const {simulate,accountAgeDays,raidTracker}=require("../website/automod-rules");
+ const config={enabled:true,count:3,seconds:5,minutes:10,ladder:[10,30],mentionLimit:0,duplicateLimit:0,blockedDomains:[]};
+ const sample={content:"hello",count:3,seconds:1,mentions:0,previous:1};
+ assert.deepEqual(simulate(config,sample),{enabled:true,reason:"rate",minutes:30});
+ assert.equal(simulate(config,{...sample,count:2}).reason,null);
+ assert.equal(simulate({...config,enabled:false},sample).enabled,false);
+ const now=Date.now(),id=String(BigInt(now-10*86400000-1420070400000)<<22n);
+ assert.equal(accountAgeDays(id,now),10);
+ const raid=raidTracker(),r={raidSeconds:10,raidCount:3,raidDuration:1};
+ assert.equal(raid(10000,r).active,false);assert.equal(raid(11000,r).active,false);assert.deepEqual(raid(12000,r),{started:true,active:true});assert.equal(raid(73000,r).active,false);
+});

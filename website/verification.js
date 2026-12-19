@@ -1,4 +1,5 @@
 const fs=require("node:fs"),path=require("node:path");
+const {accountAgeDays}=require("./automod-rules");
 const isId=x=>typeof x==="string"&&/^\d{17,20}$/.test(x);
 const V=1024n,S=2048n,H=65536n;
 const dangerous=[1,2,3,4,5,7,13,17,28,29,30,40].reduce((mask,bit)=>mask|(1n<<BigInt(bit)),0n);
@@ -45,5 +46,5 @@ module.exports=function verification({guildId,dataDir,discord,serverInfo,setting
  try{await discord("/channels/"+t.id+"/permissions/"+t.userId,"PUT",{type:1,allow:(V|H).toString(),deny:S.toString()});await discord("/channels/"+t.id+"/messages","POST",message("Verification "+decision,t.reason));}catch(e){console.error("Verification channel update failed",e.message);}
  audit({actor,event:"verification."+decision,target:t.userId,category:"access",details:{ticket:t.id}});return t;
  });}
- return {cfg,list:read,configure,publish,open,decide,async form(id,channelId){await member(id);const c=cfg();if(channelId&&channelId!==c.panelChannel)throw Error("This verification opener is no longer active.");return {questions:c.questionnaire||[],existing:read().find(t=>t.userId===id&&t.status==="open")?.id||null};}};
+ return {cfg,list:()=>read().map(t=>({...t,accountAgeDays:accountAgeDays(t.userId,Date.parse(t.createdAt))})),configure,publish,open,decide,async form(id,channelId){await member(id);const c=cfg();if(channelId&&channelId!==c.panelChannel)throw Error("This verification opener is no longer active.");return {questions:c.questionnaire||[],existing:read().find(t=>t.userId===id&&t.status==="open")?.id||null};}};
 };

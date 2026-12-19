@@ -1,14 +1,14 @@
 const fs=require("node:fs"),path=require("node:path");
 const validId=x=>typeof x==="string"&&/^\d{17,20}$/.test(x);
 const safeRoleMask=1024n|2048n|65536n|64n|16384n|32768n|262144n|1048576n|2147483648n;
-const defaults={enabled:false,count:6,seconds:5,minutes:10,exemptRoles:[],jailRole:"",jailStaffRoles:[],jailMinutes:0,mentionLimit:0,duplicateLimit:0,blockedDomains:[],ladder:[],ladderDays:7};
+const defaults={enabled:false,count:6,seconds:5,minutes:10,exemptRoles:[],jailRole:"",jailStaffRoles:[],jailMinutes:0,mentionLimit:0,duplicateLimit:0,blockedDomains:[],ladder:[],ladderDays:7,raidEnabled:false,raidCount:8,raidSeconds:15,raidDuration:10,raidTimeout:0};
 function normalize(i,roles,guildId){
  const integer=(v,min,max)=>{v=Number(v);if(!Number.isInteger(v)||v<min||v>max)throw Error("Invalid spam limits.");return v;};
  const ids=list=>{if(!Array.isArray(list)||list.length>50||list.some(id=>!validId(id)||id===guildId||!roles.some(r=>r.id===id)))throw Error("Choose existing roles.");return [...new Set(list)];};
  const jailRole=i.jailRole||"";if(jailRole){const r=roles.find(r=>r.id===jailRole);if(!r||r.id===guildId||r.managed||(BigInt(r.permissions)&~safeRoleMask)!==0n)throw Error("Choose a non-privileged jail role.");}
  const domains=Array.isArray(i.blockedDomains)?i.blockedDomains.map(x=>String(x).trim().toLowerCase()).filter(Boolean):[];if(domains.length>50||domains.some(x=>x.length>253||!/^([a-z0-9-]+\.)+[a-z0-9-]+$/.test(x)))throw Error("Enter valid domain names, without URLs.");
  const ladder=Array.isArray(i.ladder)?i.ladder.map(x=>integer(x,1,40320)):[];if(ladder.length>10||ladder.some((x,n)=>n>0&&x<ladder[n-1]))throw Error("Use up to 10 increasing timeout durations.");
- return {jailMinutes:integer(i.jailMinutes??0,0,40320),mentionLimit:integer(i.mentionLimit??0,0,50),duplicateLimit:integer(i.duplicateLimit??0,0,30),blockedDomains:[...new Set(domains)],ladder,ladderDays:integer(i.ladderDays??7,1,90),enabled:i.enabled===true,count:integer(i.count,3,30),seconds:integer(i.seconds,2,60),minutes:integer(i.minutes,1,1440),exemptRoles:ids(i.exemptRoles||[]),jailRole,jailStaffRoles:ids(i.jailStaffRoles||[])};
+ return {raidEnabled:i.raidEnabled===true,raidCount:integer(i.raidCount??8,3,100),raidSeconds:integer(i.raidSeconds??15,5,120),raidDuration:integer(i.raidDuration??10,1,120),raidTimeout:integer(i.raidTimeout??0,0,60),jailMinutes:integer(i.jailMinutes??0,0,40320),mentionLimit:integer(i.mentionLimit??0,0,50),duplicateLimit:integer(i.duplicateLimit??0,0,30),blockedDomains:[...new Set(domains)],ladder,ladderDays:integer(i.ladderDays??7,1,90),enabled:i.enabled===true,count:integer(i.count,3,30),seconds:integer(i.seconds,2,60),minutes:integer(i.minutes,1,1440),exemptRoles:ids(i.exemptRoles||[]),jailRole,jailStaffRoles:ids(i.jailStaffRoles||[])};
 }
 module.exports=function({guildId,dataDir,discord,serverInfo,settings,save,isOwner,audit}){
  const file=path.join(dataDir,"jail.json");
