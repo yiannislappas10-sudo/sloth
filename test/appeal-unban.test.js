@@ -42,3 +42,9 @@ test("kick appeal never removes an existing ban",async()=>{
  const options={guildId,dataDir:dir,discord:async(p,m)=>{assert.match(p,/\/bans\//);assert.equal(m,undefined);return {reason:"Active ban"};},audit:()=>{}};
  try{assert.deepEqual(await createAppealUnban(options)({sourceGuildId:source,caseId:"3",roundId:"5",userId,action:"kick"}),{status:"punishment_changed"});}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test("invite errors on the first public channel fall back to another",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sloth-invite-"));let banned=true,attempts=0;
+ const g={guild:{id:guildId,system_channel_id:"first"},roles:[{id:guildId,permissions:"1024"}],channels:["first","second"].map(id=>({id,type:0,permission_overwrites:[]}))};
+ const discord=async(p,m,b)=>{if(p.includes("/bans/")){if(m==="DELETE"){banned=false;return null;}if(!banned){const e=Error("unknown ban");e.status=404;throw e;}return {reason:"original"};}attempts++;if(p.includes("first")){const e=Error("channel cannot create invite");e.status=400;throw e;}return {code:"fallback"};};
+ try{assert.deepEqual(await createAppealUnban({guildId,dataDir:dir,discord,serverInfo:async()=>g,settings:()=>({}),audit:()=>{}})({sourceGuildId:source,caseId:"6",roundId:"7",userId}),{status:"ready",invite:"https://discord.gg/fallback"});assert.equal(attempts,2);assert.equal(banned,false);}finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

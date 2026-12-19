@@ -63,12 +63,12 @@ function createAppealUnban({guildId,dataDir,discord,serverInfo,settings,audit,au
   try{await discord("/guilds/"+guildId+"/bans/"+i.userId);return {status:"ban_changed"};}catch(e){if(e.discordCode!==10026&&e.status!==404)throw e;}
   if(entry.invite&&entry.inviteExpiresAt>Date.now()+60000)return {status:"ready",invite:entry.invite};
   const g=await serverInfo(true),channels=publicInviteChannels(g,settings().verification?.panelChannel);
-  for(const ch of channels.slice(0,10)){try{
+  for(const ch of channels.slice(0,30)){try{
    const invite=await discord("/channels/"+ch.id+"/invites","POST",{max_age:86400,max_uses:1,unique:true,temporary:false},"Accepted appeal #"+i.caseId);
    if(!invite?.code||!/^[a-zA-Z0-9_-]+$/.test(invite.code))continue;
    entry.invite="https://discord.gg/"+invite.code;entry.inviteExpiresAt=Date.now()+86400000;write(rows);
    return {status:"ready",invite:entry.invite};
-  }catch(e){if(e.status!==403&&e.status!==404)throw e;}}
+  }catch(e){if(![400,403,404].includes(e.status))throw e;console.warn("Appeal invite candidate rejected",e.status,e.discordCode??"unknown");}}
   return {status:action==="kick"?"released_no_invite":"unbanned_no_invite"};
  }
  // Serialize changes to the shared durable file, including simultaneous cases.

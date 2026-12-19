@@ -22,7 +22,7 @@ async function discord(p,method="GET",body,reason){
   if(r.ok)return d;
   const wait=Number(d?.retry_after??r.headers.get("retry-after"));
   if(method==="GET"&&r.status===429&&attempt===0&&Number.isFinite(wait)&&wait>=0&&wait<=3){await new Promise(resolve=>setTimeout(resolve,Math.ceil(wait*1000)+100));continue;}
-  const err=Error("Discord API "+r.status);err.status=r.status;err.discordCode=typeof d?.code==="number"?d.code:undefined;throw err;
+  const err=Error("Discord API "+r.status);err.status=r.status;err.discordCode=typeof d?.code==="number"?d.code:undefined;err.operation=method+" "+p.replace(/\d{17,20}/g,":id").split("?")[0];throw err;
  }
 }
 let guildIdentity=null,guildIdentityAt=0,guildIdentityFlight=null,serverInfoFlight=null;
@@ -102,7 +102,7 @@ if(p==="/api/appeal/unban"){
  if(req.method!=="POST"||req.headers["x-control-panel-user"]!==undefined)return send(res,404,{error:"Unknown operation."});
  const i=await body(req);
  if(!authorizeAppeal(i,req.headers["x-appeal-signature"],process.env.CONTROL_PANEL_BRIDGE_SECRET))return send(res,403,{error:"Invalid appeal automation credentials."});
- try{return send(res,200,await processAppealUnban(i));}catch(e){console.warn("Appeal unban processing failed",e.status||e.code||"unavailable");return send(res,503,{error:"Appeal action pending; retry shortly."});}
+ try{return send(res,200,await processAppealUnban(i));}catch(e){console.warn("Appeal unban processing failed",e.status||e.code||"unavailable",e.discordCode??"",e.operation??"");return send(res,503,{error:"Appeal action pending; retry shortly."});}
 }
 
 if(req.method==="GET"&&["/","/dashboard","/auth/switch","/auth/login","/auth/callback","/auth/bridge"].includes(p)){res.writeHead(302,{Location:"https://appeal-production-835fb73f.up.railway.app/sloth","Cache-Control":"no-store","Referrer-Policy":"no-referrer"});return res.end();}
