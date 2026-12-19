@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { MUTED_ROLE_ID } = require("../moderation/config.js");
+const { notifyPunishment } = require("../utils/punishment-notice.js");
 const { sendModLog } = require("../utils/modlog.js");
 
 module.exports = {
@@ -37,6 +38,8 @@ module.exports = {
       return;
     }
 
+    await notifyPunishment(interaction.client, interaction.guild.name, targetUser.id, "mute", reason, "Indefinite, until removed");
+
     await sendModLog(interaction.client, {
       action: "🔇 Mute",
       target: `${targetUser.tag} (${targetUser.id})`,
@@ -48,3 +51,4 @@ module.exports = {
     await interaction.editReply(`${targetUser.tag} has been muted.`);
   },
 };
+

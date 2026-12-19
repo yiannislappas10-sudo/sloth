@@ -18,7 +18,7 @@ const { applyBypassBan, applyPointWarning } = require("./moderation/applyWarn.js
 
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration],
 });
 
 require("./automod").install(client);

@@ -1,11 +1,15 @@
 const { getActionForPoints } = require("./escalate.js");
 const { addWarning, scheduleUnban } = require("./store.js");
+const { notifyPunishment, prepareBanNotice } = require("../utils/punishment-notice.js");
 const { sendModLog } = require("../utils/modlog.js");
 
 // Extreme / evasion offenses - bypass the point ladder, ban immediately.
 async function applyBypassBan({ client, guild, targetUser, offense, reason, moderatorId, moderatorTag }) {
   const permanent = offense.bypass === "permanent_ban";
-  await guild.members.ban(targetUser.id, { reason: `${offense.label}: ${reason}` });
+  const finishNotice=await prepareBanNotice(client,guild.name,targetUser.id,offense.label+": "+reason,permanent?"Permanent":"Until lifted");
+  try{await guild.members.ban(targetUser.id, { reason: `${offense.label}: ${reason}` });}
+  catch(e){await finishNotice(false);throw e;}
+  await finishNotice(true);
 
   await sendModLog(client, {
     action: permanent ? "🔨 Permanent Ban" : "🔨 Immediate Ban",
@@ -32,6 +36,7 @@ async function applyPointWarning({ client, guild, targetUser, offense, reason, m
   });
 
   const tier = getActionForPoints(record.points);
+  let banNoticeDelivered=false;
   let actionTaken = "No automatic action (below first threshold).";
 
   if (tier) {
@@ -43,27 +48,25 @@ async function applyPointWarning({ client, guild, targetUser, offense, reason, m
         actionTaken = `${tier.label} (failed to apply: ${err.message})`;
       }
     } else if (tier.action === "temp_ban") {
+      const finishNotice=await prepareBanNotice(client,guild.name,targetUser.id,reason,tier.label);
+      let banned=false;
       try {
         await guild.members.ban(targetUser.id, { reason: `${tier.label}: ${reason}` });
+        banned=true;
         scheduleUnban(guild.id, targetUser.id, Date.now() + tier.durationMs);
         actionTaken = tier.label;
       } catch (err) {
-        actionTaken = `${tier.label} (failed to apply: ${err.message})`;
+        actionTaken = banned?tier.label+" (automatic release scheduling failed)":`${tier.label} (failed to apply: ${err.message})`;
       }
+      banNoticeDelivered=await finishNotice(banned,"Warning: "+offense.label+" | Total points: "+record.points+" | Action: "+actionTaken);
+
     } else {
       actionTaken = tier.label; // verbal_warning / written_warning - notice only
     }
   }
 
-  if (member) {
-    await member
-      .send(
-        `You've received a warning in **${guild.name}**.\n` +
-          `**Offense:** ${offense.label}\n**Reason:** ${reason}\n` +
-          `**Total points:** ${record.points}\n**Action:** ${actionTaken}`
-      )
-      .catch(() => {});
-  }
+  if(!banNoticeDelivered)await notifyPunishment(client,guild.name,targetUser.id,"warning",reason,undefined,
+    "Offense: "+offense.label+" | Total points: "+record.points+" | Action: "+actionTaken);
 
   await sendModLog(client, {
     action: `⚠️ Warning — ${offense.label}`,
@@ -81,3 +84,4 @@ async function applyPointWarning({ client, guild, targetUser, offense, reason, m
 }
 
 module.exports = { applyBypassBan, applyPointWarning };
+

@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
+const { prepareBanNotice } = require("../utils/punishment-notice.js");
 const { sendModLog } = require("../utils/modlog.js");
 
 module.exports = {
@@ -15,12 +16,16 @@ module.exports = {
 
     await interaction.deferReply();
 
+    const finishNotice = await prepareBanNotice(interaction.client, interaction.guild.name, targetUser.id, reason);
     try {
       await interaction.guild.members.ban(targetUser.id, { reason });
     } catch (err) {
+      await finishNotice(false);
       await interaction.editReply(`Couldn't ban this user: ${err.message}`);
       return;
     }
+
+    await finishNotice(true);
 
     await sendModLog(interaction.client, {
       action: "🔨 Ban",
@@ -33,3 +38,4 @@ module.exports = {
     await interaction.editReply(`${targetUser.tag} has been banned.`);
   },
 };
+

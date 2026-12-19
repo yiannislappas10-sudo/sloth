@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
+const { prepareBanNotice } = require("../utils/punishment-notice.js");
 const { sendModLog } = require("../utils/modlog.js");
 
 module.exports = {
@@ -20,12 +21,16 @@ module.exports = {
       return;
     }
 
+    const finishNotice = await prepareBanNotice(interaction.client, interaction.guild.name, userId, reason);
     try {
       await interaction.guild.members.ban(userId, { reason });
     } catch (err) {
+      await finishNotice(false);
       await interaction.editReply(`Couldn't hackban this ID: ${err.message}`);
       return;
     }
+
+    await finishNotice(true);
 
     await sendModLog(interaction.client, {
       action: "🔨 Hackban",
@@ -38,3 +43,4 @@ module.exports = {
     await interaction.editReply(`User ID \`${userId}\` has been hackbanned.`);
   },
 };
+

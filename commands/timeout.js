@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
+const { notifyPunishment } = require("../utils/punishment-notice.js");
 const { sendModLog } = require("../utils/modlog.js");
 
 const DURATIONS = {
@@ -53,6 +54,8 @@ module.exports = {
       return;
     }
 
+    await notifyPunishment(interaction.client, interaction.guild.name, targetUser.id, "timeout", reason, durationKey);
+
     await sendModLog(interaction.client, {
       action: "⏱️ Timeout",
       target: `${targetUser.tag} (${targetUser.id})`,
@@ -65,3 +68,4 @@ module.exports = {
     await interaction.editReply(`${targetUser.tag} has been timed out for ${durationKey}.`);
   },
 };
+
