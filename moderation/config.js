@@ -7,8 +7,7 @@
 // (MOD_LOG_CHANNEL_ID) in Railway, or hardcode it here.
 module.exports.MOD_LOG_CHANNEL_ID = process.env.MOD_LOG_CHANNEL_ID || "";
 
-// Role used by /mute and /unmute. Must exist in your server already,
-// with permission overwrites set up to actually silence people.
+// Optional legacy muted role; /mute now uses Discord timeout without requiring a role.
 module.exports.MUTED_ROLE_ID = process.env.MUTED_ROLE_ID || "";
 
 // Offense type -> points added when /warn is used with that option.
@@ -32,3 +31,4 @@ module.exports.THRESHOLDS = [
   { points: 2, action: "written_warning", label: "Written warning" },
   { points: 1, action: "verbal_warning", label: "Verbal warning" },
 ];
+
