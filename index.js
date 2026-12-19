@@ -14,7 +14,7 @@ const {
 const { checkTarget,canConfirmPending }=require("./moderation/guard");
 const { getActionForPoints }=require("./moderation/escalate");
 const { releaseTemporaryBan }=require("./moderation/temp-ban");
-const { getDueUnbans, clearUnban,getUser } = require("./moderation/store.js");
+const { getDueUnbans, clearUnban,getUser,scheduledUnban } = require("./moderation/store.js");
 const { OFFENSES } = require("./moderation/config.js");
 const { getPending, deletePending } = require("./moderation/pending.js");
 const { applyBypassBan, applyPointWarning } = require("./moderation/applyWarn.js");
@@ -25,6 +25,14 @@ const client = new Client({
 });
 
 require("./automod").install(client);
+// An appeal or other manual release invalidates the old temporary-ban timer.
+client.on("guildBanRemove",async ban=>{try{
+ if(ban.guild.id!==process.env.GUILD_ID)return;
+ const entry=scheduledUnban(ban.guild.id,ban.user.id);if(!entry)return;
+ try{await ban.guild.bans.fetch({user:ban.user.id,force:true});}
+ catch(e){if(Number(e.code)===10026)clearUnban(entry.guildId,entry.userId,entry.unbanAt);else throw e;}
+ }catch(e){console.warn("Could not reconcile removed ban timer",e.code||e.message);}});
+
 async function sendPrideEvent(interaction, eventName) {
   const baseUrl = (process.env.PRIDE_API_URL || "").replace(/\/$/, "");
   const key = process.env.PRIDE_API_KEY;

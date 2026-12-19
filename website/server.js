@@ -95,7 +95,16 @@ if(p==="/api/requests"&&req.method==="PATCH"){const c=await gate(req,res,"review
 if(p==="/api/directory"&&req.method==="GET"){const c=await gate(req,res,"view_directory");if(!c)return;const query=String(u.searchParams.get("query")||"").trim();if(query.length<2)return send(res,400,{error:"Enter at least two characters to search staff."});try{const g=await serverInfo();let rows=[];if(staffId(query)){try{rows=[await discord("/guilds/"+guildId+"/members/"+query)];}catch{rows=[];}}else rows=await discord("/guilds/"+guildId+"/members/search?query="+encodeURIComponent(query)+"&limit=25");const roles=new Map(g.roles.map(r=>[r.id,r])),ss=settings(),staffRoleIds=new Set(Object.entries(ss.rolePermissions||{}).filter(([id,perms])=>(perms||[]).some(p=>["view_tasks","manage_tasks","view_announcements","manage_announcements","create_requests","review_requests","view_directory","view_activity","view_all_activity"].includes(p))).map(([id])=>id));rows=rows.filter(m=>access({id:m.user.id},ss)||isOwner({id:m.user.id})||(m.roles||[]).some(id=>staffRoleIds.has(id)));return send(res,200,{members:rows.map(m=>({id:m.user.id,username:m.user.global_name||m.user.username,avatar:m.user.avatar?"https://cdn.discordapp.com/avatars/"+m.user.id+"/"+m.user.avatar+".png?size=64":null,roles:(m.roles||[]).map(id=>roles.get(id)?.name||"Unknown")}))});}catch{return send(res,503,{error:"Could not load the staff directory from Discord."});}}
 if(p==="/api/activity"&&req.method==="GET"){const c=await gate(req,res,"view_activity");if(!c)return;const d=staffData(),all=can(c.user,"view_all_activity",c.settings);return send(res,200,{activity:d.activity.filter(x=>x.actor===c.user.id||(all&&!String(x.event||"").startsWith("task."))).slice(0,300)});}
 return send(res,404,{error:"API route not found."});}
+const {authorized:authorizeAppeal,createAppealUnban}=require("./appeal-unban");
+const processAppealUnban=createAppealUnban({guildId,dataDir,discord,serverInfo,settings,audit});
 async function handle(req,res){const u=new URL(req.url,"http://localhost"),p=u.pathname;
+if(p==="/api/appeal/unban"){
+ if(req.method!=="POST"||req.headers["x-control-panel-user"]!==undefined)return send(res,404,{error:"Unknown operation."});
+ const i=await body(req);
+ if(!authorizeAppeal(i,req.headers["x-appeal-signature"],process.env.CONTROL_PANEL_BRIDGE_SECRET))return send(res,403,{error:"Invalid appeal automation credentials."});
+ try{return send(res,200,await processAppealUnban(i));}catch(e){console.warn("Appeal unban processing failed",e.status||e.code||"unavailable");return send(res,503,{error:"Appeal action pending; retry shortly."});}
+}
+
 if(req.method==="GET"&&["/","/dashboard","/auth/switch","/auth/login","/auth/callback","/auth/bridge"].includes(p)){res.writeHead(302,{Location:"https://appeal-production-835fb73f.up.railway.app/sloth","Cache-Control":"no-store","Referrer-Policy":"no-referrer"});return res.end();}
 
 if(req.headers["x-control-panel-user"]!==undefined){
