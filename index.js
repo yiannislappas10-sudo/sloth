@@ -24,6 +24,7 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration],
 });
 
+require("./moderation/warning-appeals").install(client);
 require("./automod").install(client);
 // An appeal or other manual release invalidates the old temporary-ban timer.
 client.on("guildBanRemove",async ban=>{try{

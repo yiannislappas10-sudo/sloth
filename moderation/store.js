@@ -78,3 +78,20 @@ function scheduledUnban(guildId,userId){return load().scheduledUnbans.find(u=>u.
 
 module.exports = { scheduledUnban, clearScheduledUnbans, getUser, addWarning, resetUser, scheduleUnban, getDueUnbans, clearUnban };
 
+
+// An appeal receipt is saved atomically with the warning change, before acknowledging the website.
+function resolveWarningAppeal(guildId,job){
+ const data=load(),key=job.key,userKey=guildId+":"+job.userId;
+ if(!data.warningAppeals)data.warningAppeals={};
+ const old=data.warningAppeals[key];
+ if(old){if(old.userId!==job.userId||old.warningBefore!==job.warningBefore)throw Error("Warning appeal identity mismatch.");return old;}
+ const record=data.users[userKey],history=record?.history||[];
+ const eligible=history.filter(h=>Number.isSafeInteger(h.timestamp)&&h.timestamp<=job.warningBefore);
+ const receipt={key,userId:job.userId,warningBefore:job.warningBefore,status:"not_active",pointsRemoved:0};
+ if(eligible.length===1){
+  const warning=eligible[0];if(!Number.isInteger(warning.points)||warning.points<=0||record.points<warning.points)receipt.status="punishment_changed";
+  else{record.history=history.filter(h=>h!==warning);record.points-=warning.points;receipt.status="ready";receipt.pointsRemoved=warning.points;receipt.revokedWarning=warning;}
+ }else if(history.length)receipt.status="punishment_changed";
+ data.warningAppeals[key]=receipt;save(data);return receipt;
+}
+module.exports.resolveWarningAppeal=resolveWarningAppeal;

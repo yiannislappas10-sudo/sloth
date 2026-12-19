@@ -97,13 +97,22 @@ if(p==="/api/directory"&&req.method==="GET"){const c=await gate(req,res,"view_di
 if(p==="/api/activity"&&req.method==="GET"){const c=await gate(req,res,"view_activity");if(!c)return;const d=staffData(),all=can(c.user,"view_all_activity",c.settings);return send(res,200,{activity:d.activity.filter(x=>x.actor===c.user.id||(all&&!String(x.event||"").startsWith("task."))).slice(0,300)});}
 return send(res,404,{error:"API route not found."});}
 const {authorized:authorizeAppeal,createAppealUnban}=require("./appeal-unban");
+const {botAuthorized,createWarningQueue}=require("./appeal-warning");
+const warningQueue=createWarningQueue({guildId,dataDir,audit});
 const processAppealUnban=createAppealUnban({guildId,dataDir,discord,serverInfo,settings,audit,automod});
 async function handle(req,res){const u=new URL(req.url,"http://localhost"),p=u.pathname;
+if(p==="/api/appeal/warnings/bot"){
+ if(req.method!=="POST"||req.headers["x-control-panel-user"]!==undefined||!botAuthorized(process.env.SLOTH_WEBHOOK_SECRET,req.headers["x-sloth-secret"]))return send(res,403,{error:"Invalid bot credentials."});
+ const i=await body(req);if(i.guildId!==guildId)return send(res,403,{error:"Wrong server."});
+ if(i.action==="pending")return send(res,200,{jobs:warningQueue.pending()});
+ if(i.action==="complete")return send(res,200,warningQueue.complete(i));
+ return send(res,400,{error:"Unknown bot operation."});
+}
 if(p==="/api/appeal/unban"){
  if(req.method!=="POST"||req.headers["x-control-panel-user"]!==undefined)return send(res,404,{error:"Unknown operation."});
  const i=await body(req);
  if(!authorizeAppeal(i,req.headers["x-appeal-signature"],process.env.CONTROL_PANEL_BRIDGE_SECRET))return send(res,403,{error:"Invalid appeal automation credentials."});
- try{return send(res,200,await processAppealUnban(i));}catch(e){console.warn("Appeal unban processing failed",e.status||e.code||"unavailable",e.discordCode??"",e.operation??"");return send(res,503,{error:"Appeal action pending; retry shortly."});}
+ try{return send(res,200,i.action==="warning"?warningQueue.enqueue(i):await processAppealUnban(i));}catch(e){console.warn("Appeal unban processing failed",e.status||e.code||"unavailable",e.discordCode??"",e.operation??"");return send(res,503,{error:"Appeal action pending; retry shortly."});}
 }
 
 if(req.method==="GET"&&["/","/dashboard","/auth/switch","/auth/login","/auth/callback","/auth/bridge"].includes(p)){res.writeHead(302,{Location:"https://appeal-production-835fb73f.up.railway.app/sloth","Cache-Control":"no-store","Referrer-Policy":"no-referrer"});return res.end();}

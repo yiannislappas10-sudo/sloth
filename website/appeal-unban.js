@@ -1,9 +1,9 @@
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
 const SOURCE="1578770984046166078",TARGET="1529246492332920872";
 const id=x=>typeof x==="string"&&/^\d{17,20}$/.test(x);
-function signedBody(i){return [i.sourceGuildId,i.caseId,i.roundId,i.userId,i.issuedAt,...(i.action!==undefined?[i.action]:[])].join(":");}
+function signedBody(i){return [i.sourceGuildId,i.caseId,i.roundId,i.userId,i.issuedAt,...(i.action!==undefined?[i.action]:[]),...(i.action==="warning"?[i.warningBefore]:[])].join(":");}
 function authorized(i,signature,key,now=Date.now()){
- if(!key||!i||(i.action!==undefined&&!["ban","mute","timeout","jail","kick"].includes(i.action))||i.sourceGuildId!==SOURCE||!id(i.userId)||typeof i.caseId!=="string"||!/^\d{1,20}$/.test(i.caseId)||typeof i.roundId!=="string"||!/^\d{1,20}$/.test(i.roundId)||!Number.isSafeInteger(i.issuedAt)||Math.abs(now-i.issuedAt)>300000||typeof signature!=="string"||!/^[a-f0-9]{64}$/.test(signature)||signature.length!==64)return false;
+ if(!key||!i||(i.action!==undefined&&!["ban","mute","timeout","jail","kick","warning"].includes(i.action))||(i.action==="warning"&&(!Number.isSafeInteger(i.warningBefore)||i.warningBefore<0||i.warningBefore>i.issuedAt))||i.sourceGuildId!==SOURCE||!id(i.userId)||typeof i.caseId!=="string"||!/^\d{1,20}$/.test(i.caseId)||typeof i.roundId!=="string"||!/^\d{1,20}$/.test(i.roundId)||!Number.isSafeInteger(i.issuedAt)||Math.abs(now-i.issuedAt)>300000||typeof signature!=="string"||!/^[a-f0-9]{64}$/.test(signature)||signature.length!==64)return false;
  const expected=crypto.createHmac("sha256",key).update(signedBody(i)).digest();
  return crypto.timingSafeEqual(expected,Buffer.from(signature,"hex"));
 }
@@ -21,6 +21,7 @@ function createAppealUnban({guildId,dataDir,discord,serverInfo,settings,audit,au
   const key=i.sourceGuildId+":"+i.roundId,rows=read();let entry=rows[key];
   const action=i.action||"ban",memberPath="/guilds/"+guildId+"/members/"+i.userId,banPath="/guilds/"+guildId+"/bans/"+i.userId,reason="Appeal #"+i.caseId+" approved by vote #"+i.roundId;
   const get=async p=>{try{return await discord(p);}catch(e){if(e.status===404||[10007,10026].includes(e.discordCode))return null;throw e;}};
+  if(action==="warning")throw Error("Warning appeals must use the warning queue.");
   if(entry&&(entry.userId!==i.userId||entry.caseId!==i.caseId||(entry.action||"ban")!==action))throw Error("Appeal action identity mismatch.");
   if(action==="mute"||action==="timeout"||action==="jail"){
    const member=await get(memberPath);if(!member)return {status:"not_active"};
