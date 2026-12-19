@@ -14,10 +14,11 @@ function staffId(v){return typeof v==="string"&&/^\d{17,20}$/.test(v);}
 function send(res,status,obj,headers={}){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",...headers});res.end(JSON.stringify(obj));}function sid(req){const m=(req.headers.cookie||"").match(/(?:^|;\s*)hi_session=([^;]*)/);return m?decodeURIComponent(m[1]):"";}function session(req){if(req.controlPanelUser)return req.controlPanelUser;const id=sid(req);if(!id)return null;let s=sessions.get(id);if(!s){try{ensure();const saved=JSON.parse(fs.readFileSync(sessionsFile,"utf8"));s=saved[id]||null;if(s&&s.expires>Date.now())sessions.set(id,s);else s=null;}catch{s=null;}}if(!s||s.expires<Date.now()){sessions.delete(id);return null;}return s;}function isOwner(u){return !!(u&&((ownerId&&u.id===ownerId)||(ultimateOwnerId&&u.id===ultimateOwnerId)));}
 async function discord(p,method="GET",body,reason){
  if(!botToken)throw Error("Bot token missing");
- const headers={Authorization:"Bot "+botToken,"Content-Type":"application/json"};
+ const headers={Authorization:"Bot "+botToken};
+ if(body!==undefined&&body!==null)headers["Content-Type"]="application/json";
  if(reason)headers["X-Audit-Log-Reason"]=encodeURIComponent(String(reason).slice(0,450));
  for(let attempt=0;;attempt++){
-  const r=await fetch("https://discord.com/api/v10"+p,{method,headers,...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
+  const r=await fetch("https://discord.com/api/v10"+p,{method,headers,...(body!==undefined&&body!==null?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
   const raw=await r.text();let d;try{d=raw?JSON.parse(raw):null;}catch{d=raw;}
   if(r.ok)return d;
   const wait=Number(d?.retry_after??r.headers.get("retry-after"));

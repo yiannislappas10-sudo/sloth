@@ -48,3 +48,9 @@ test("invite errors on the first public channel fall back to another",async()=>{
  const discord=async(p,m,b)=>{if(p.includes("/bans/")){if(m==="DELETE"){banned=false;return null;}if(!banned){const e=Error("unknown ban");e.status=404;throw e;}return {reason:"original"};}attempts++;if(p.includes("first")){const e=Error("channel cannot create invite");e.status=400;throw e;}return {code:"fallback"};};
  try{assert.deepEqual(await createAppealUnban({guildId,dataDir:dir,discord,serverInfo:async()=>g,settings:()=>({}),audit:()=>{}})({sourceGuildId:source,caseId:"6",roundId:"7",userId}),{status:"ready",invite:"https://discord.gg/fallback"});assert.equal(attempts,2);assert.equal(banned,false);}finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test("Discord REST DELETE requests omit JSON content type when there is no body",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../website/server.js"),"utf8");
+ const helper=source.slice(source.indexOf("async function discord("),source.indexOf("let guildIdentity"));
+ assert.match(helper,/if\(body!==undefined&&body!==null\)headers\["Content-Type"\]="application\/json"/);
+ assert.match(helper,/body!==undefined&&body!==null\?\{body:JSON.stringify\(body\)\}/);
+});
