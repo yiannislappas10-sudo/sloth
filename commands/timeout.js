@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { notifyPunishment } = require("../utils/punishment-notice.js");
+const { checkTarget }=require("../moderation/guard");
 const { sendModLog } = require("../utils/modlog.js");
 
 const DURATIONS = {
@@ -31,7 +32,7 @@ module.exports = {
           { name: "1 week", value: "1w" }
         )
     )
-    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true)),
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(400)),
 
   async execute(interaction) {
     const targetUser = interaction.options.getUser("user");
@@ -41,11 +42,9 @@ module.exports = {
 
     await interaction.deferReply();
 
-    const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
-    if (!member) {
-      await interaction.editReply("Couldn't find that member in this server.");
-      return;
-    }
+    if(!ms)return interaction.editReply("Choose a valid timeout duration.");
+    let member;
+    try{member=await checkTarget(interaction,targetUser.id,{capability:"moderatable"});}catch(e){return interaction.editReply(e.message);}
 
     try {
       await member.timeout(ms, reason);

@@ -11,7 +11,9 @@ const {
   SeparatorBuilder,
   PermissionFlagsBits,
 } = require("discord.js");
-const { getDueUnbans, clearUnban } = require("./moderation/store.js");
+const { checkTarget,canConfirmPending }=require("./moderation/guard");
+const { getActionForPoints }=require("./moderation/escalate");
+const { getDueUnbans, clearUnban,getUser } = require("./moderation/store.js");
 const { OFFENSES } = require("./moderation/config.js");
 const { getPending, deletePending } = require("./moderation/pending.js");
 const { applyBypassBan, applyPointWarning } = require("./moderation/applyWarn.js");
@@ -75,8 +77,9 @@ client.once("ready", async () => {
     }
   }
 
-  processDueUnbans(); // catch up on anything missed while offline
-  setInterval(processDueUnbans, 5 * 60 * 1000); // then check every 5 minutes
+  const releaseDue=()=>void processDueUnbans().catch(e=>console.warn("Scheduled unban check failed",e.message));
+  releaseDue();
+  setInterval(releaseDue, 5 * 60 * 1000); // then check every 5 minutes
 });
 
 // Automatically lifts any 7-day bans (scheduled by /warn) once their time is up.
@@ -87,16 +90,17 @@ async function processDueUnbans() {
       const guild = await client.guilds.fetch(entry.guildId);
       await guild.members.unban(entry.userId, "7-day ban expired");
       console.log(`Auto-unbanned ${entry.userId} in guild ${entry.guildId}`);
+      clearUnban(entry.guildId, entry.userId, entry.unbanAt);
     } catch (err) {
       console.error(`Failed to auto-unban ${entry.userId}:`, err.message);
-    } finally {
-      clearUnban(entry.guildId, entry.userId, entry.unbanAt);
+      if(Number(err.code)===10026)clearUnban(entry.guildId,entry.userId,entry.unbanAt);
     }
   }
 }
 
 client.on("interactionCreate", async (interaction) => {
   try {
+    if(!interaction.guildId||interaction.guildId!==process.env.GUILD_ID)return;
     if(interaction.isButton()&&interaction.customId.startsWith("sloth:review:"))return await require("./commands/verification.js").review(interaction);
     if(interaction.isModalSubmit()&&interaction.customId.startsWith("sloth:questionnaire:"))return await require("./commands/verification.js").submitForm(interaction);
     if(interaction.isModalSubmit()&&interaction.customId.startsWith("sloth:decision:"))return await require("./commands/verification.js").modal(interaction);
@@ -143,6 +147,7 @@ client.on("interactionCreate", async (interaction) => {
         });
         return;
       }
+      if(!canConfirmPending(pendingAction,interaction)||!interaction.memberPermissions?.has(PermissionFlagsBits.ModerateMembers))return interaction.reply({content:"Only the original authorized moderator can confirm this warning.",flags:MessageFlags.Ephemeral});
       deletePending(token);
 
       await interaction.deferUpdate();
@@ -151,8 +156,15 @@ client.on("interactionCreate", async (interaction) => {
       const targetUser = await client.users.fetch(pendingAction.targetUserId);
       const offense = OFFENSES[pendingAction.offenseKey];
 
-      let resultText;
+      let resultText,applied=false;
       try {
+        if(!offense)throw Error("Invalid offense. Run /warn again.");
+        const points=getUser(guild.id,targetUser.id).points;
+        if(points!==pendingAction.previousPoints)throw Error("Warning points changed. Run /warn again to review the updated action.");
+        const tier=offense.bypass?{action:"temp_ban"}:getActionForPoints(points+offense.points);
+        if(tier?.action==="temp_ban"&&!interaction.memberPermissions.has(PermissionFlagsBits.BanMembers))throw Error("This warning requires Ban Members permission.");
+        await checkTarget(interaction,targetUser.id,{capability:tier?.action==="temp_ban"?"bannable":tier?.action==="timeout"?"moderatable":undefined});
+        if(getUser(guild.id,targetUser.id).points!==points)throw Error("Warning points changed. Run /warn again.");
         if (offense.bypass) {
           resultText = await applyBypassBan({
             client,
@@ -172,15 +184,17 @@ client.on("interactionCreate", async (interaction) => {
             reason: pendingAction.reason,
             moderatorId: pendingAction.moderatorId,
             moderatorTag: pendingAction.moderatorTag,
+            expectedPoints:points,
           });
         }
+        applied=true;
       } catch (err) {
         resultText = `Something went wrong applying this action: ${err.message}`;
       }
 
       const container = new ContainerBuilder()
         .setAccentColor(0x000000)
-        .addTextDisplayComponents(new TextDisplayBuilder().setContent("# WARNING APPLIED"))
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(applied?"# WARNING APPLIED":"# WARNING NOT APPLIED"))
         .addSeparatorComponents(new SeparatorBuilder())
         .addTextDisplayComponents(new TextDisplayBuilder().setContent(resultText));
 
@@ -194,6 +208,7 @@ client.on("interactionCreate", async (interaction) => {
     // /warn confirmation - "No, cancel"
     if (interaction.isButton() && interaction.customId.startsWith("warn_cancel:")) {
       const token = interaction.customId.split(":")[1];
+      if(!canConfirmPending(getPending(token),interaction))return interaction.reply({content:"This confirmation expired or belongs to another moderator.",flags:MessageFlags.Ephemeral});
       deletePending(token);
 
       const container = new ContainerBuilder()
@@ -210,7 +225,8 @@ client.on("interactionCreate", async (interaction) => {
     }
   } catch (err) {
     console.error("Interaction error:", err);
-    if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+    if(interaction.isRepliable()&&interaction.deferred&&!interaction.replied){await interaction.editReply({content:"Something went wrong. Check the moderation logs before retrying."}).catch(()=>{});}
+    else if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
       await interaction.reply({
         content: "Something went wrong. Please try again.",
 

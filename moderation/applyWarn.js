@@ -1,5 +1,5 @@
 const { getActionForPoints } = require("./escalate.js");
-const { addWarning, scheduleUnban } = require("./store.js");
+const { addWarning, scheduleUnban, clearScheduledUnbans, getUser } = require("./store.js");
 const { notifyPunishment, prepareBanNotice } = require("../utils/punishment-notice.js");
 const { sendModLog } = require("../utils/modlog.js");
 
@@ -10,6 +10,7 @@ async function applyBypassBan({ client, guild, targetUser, offense, reason, mode
   try{await guild.members.ban(targetUser.id, { reason: `${offense.label}: ${reason}` });}
   catch(e){await finishNotice(false);throw e;}
   await finishNotice(true);
+  clearScheduledUnbans(guild.id,targetUser.id);
 
   await sendModLog(client, {
     action: permanent ? "🔨 Permanent Ban" : "🔨 Immediate Ban",
@@ -24,9 +25,10 @@ async function applyBypassBan({ client, guild, targetUser, offense, reason, mode
 
 // Normal point-based path - adds points, applies whatever the new total's
 // escalation tier calls for, DMs the user, and logs it.
-async function applyPointWarning({ client, guild, targetUser, offense, reason, moderatorId, moderatorTag }) {
+async function applyPointWarning({ client, guild, targetUser, offense, reason, moderatorId, moderatorTag, expectedPoints }) {
   const member = await guild.members.fetch(targetUser.id).catch(() => null);
 
+  if(expectedPoints!==undefined&&getUser(guild.id,targetUser.id).points!==expectedPoints)throw Error("Warning points changed. Run /warn again.");
   const record = addWarning(guild.id, targetUser.id, {
     offense: offense.label,
     points: offense.points,
@@ -61,7 +63,7 @@ async function applyPointWarning({ client, guild, targetUser, offense, reason, m
       banNoticeDelivered=await finishNotice(banned,"Warning: "+offense.label+" | Total points: "+record.points+" | Action: "+actionTaken);
 
     } else {
-      actionTaken = tier.label; // verbal_warning / written_warning - notice only
+      actionTaken = tier.action==="timeout"?"Timeout not applied: member unavailable":tier.label; // verbal/written warning
     }
   }
 
@@ -72,6 +74,7 @@ async function applyPointWarning({ client, guild, targetUser, offense, reason, m
     action: `⚠️ Warning — ${offense.label}`,
     target: `${targetUser.tag} (${targetUser.id})`,
     moderator: moderatorTag,
+    moderatorId,
     reason,
     extra: [
       { name: "Points added", value: `${offense.points}`, inline: true },

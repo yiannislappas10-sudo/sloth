@@ -14,7 +14,7 @@ module.exports = {
 
     if (record.history.length === 0) {
       await interaction.reply({
-        content: `${targetUser.tag} has no warnings on record.`,
+        content: `${targetUser.tag} has no warnings on record.`,flags:MessageFlags.Ephemeral,allowedMentions:{parse:[]},
 
       });
       return;
@@ -27,9 +27,12 @@ module.exports = {
       )
       .join("\n");
 
+    const text=`**${targetUser.tag}** — Total points: **${record.points}**\n\n${lines}`;
     await interaction.reply({
-      content: `**${targetUser.tag}** — Total points: **${record.points}**\n\n${lines}`,
+      flags:MessageFlags.Ephemeral,allowedMentions:{parse:[]},
+      ...(text.length>1900?{content:`Warning history for ${targetUser.tag} · ${record.points} points.`,files:[{attachment:Buffer.from(text),name:"warnings-"+targetUser.id+".txt"}]}:{content:text}),
 
     });
   },
 };
+

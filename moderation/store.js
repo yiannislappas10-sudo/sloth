@@ -15,7 +15,8 @@ function load() {
   try {
     const raw = fs.readFileSync(DATA_FILE, "utf8");
     return JSON.parse(raw);
-  } catch {
+  } catch(e) {
+    if(e.code!=="ENOENT")throw e;
     return { users: {}, scheduledUnbans: [] };
   }
 }
@@ -23,7 +24,8 @@ function load() {
 function save(data) {
   const dir = path.dirname(DATA_FILE);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2));
+  fs.writeFileSync(DATA_FILE+".tmp",JSON.stringify(data,null,2),{mode:0o600});
+  fs.renameSync(DATA_FILE+".tmp",DATA_FILE);
 }
 
 function getUser(guildId, userId) {
@@ -52,6 +54,7 @@ function resetUser(guildId, userId) {
 
 function scheduleUnban(guildId, userId, unbanAt) {
   const data = load();
+  data.scheduledUnbans=data.scheduledUnbans.filter(u=>u.guildId!==guildId||u.userId!==userId);
   data.scheduledUnbans.push({ guildId, userId, unbanAt });
   save(data);
 }
@@ -69,4 +72,7 @@ function clearUnban(guildId, userId, unbanAt) {
   save(data);
 }
 
-module.exports = { getUser, addWarning, resetUser, scheduleUnban, getDueUnbans, clearUnban };
+function clearScheduledUnbans(guildId,userId){const data=load();data.scheduledUnbans=data.scheduledUnbans.filter(u=>u.guildId!==guildId||u.userId!==userId);save(data);}
+
+module.exports = { clearScheduledUnbans, getUser, addWarning, resetUser, scheduleUnban, getDueUnbans, clearUnban };
+

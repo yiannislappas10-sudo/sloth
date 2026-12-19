@@ -9,6 +9,7 @@ const {
   ButtonBuilder,
   ButtonStyle,
 } = require("discord.js");
+const { checkTarget }=require("../moderation/guard");
 const { OFFENSES } = require("../moderation/config.js");
 const { getActionForPoints } = require("../moderation/escalate.js");
 const { getUser } = require("../moderation/store.js");
@@ -34,7 +35,7 @@ module.exports = {
           { name: "Ban evasion / repeat ban (permanent ban)", value: "evasion" }
         )
     )
-    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true)),
+    .addStringOption((o) => o.setName("reason").setDescription("Reason").setRequired(true).setMaxLength(400)),
 
   async execute(interaction) {
     const targetUser = interaction.options.getUser("user");
@@ -43,6 +44,13 @@ module.exports = {
     const offense = OFFENSES[offenseKey];
     const guild = interaction.guild;
 
+    await interaction.deferReply({flags:MessageFlags.Ephemeral});
+    if(!offense)return interaction.editReply("Choose a valid offense.");
+    try{
+      const tier=offense.bypass?{action:"temp_ban"}:getActionForPoints(getUser(guild.id,targetUser.id).points+offense.points);
+      if(tier?.action==="temp_ban"&&!interaction.memberPermissions.has(PermissionFlagsBits.BanMembers))throw Error("This warning would ban the member. A moderator with Ban Members must issue it.");
+      await checkTarget(interaction,targetUser.id,{capability:tier?.action==="temp_ban"?"bannable":tier?.action==="timeout"?"moderatable":undefined});
+    }catch(e){return interaction.editReply(e.message);}
     let previewText;
     if (offense.bypass) {
       const permanent = offense.bypass === "permanent_ban";
@@ -68,6 +76,7 @@ module.exports = {
       targetUserId: targetUser.id,
       offenseKey,
       reason,
+      previousPoints:getUser(guild.id,targetUser.id).points,
     });
 
     const container = new ContainerBuilder()
@@ -90,9 +99,10 @@ module.exports = {
         )
       );
 
-    await interaction.reply({
+    await interaction.editReply({
       components: [container],
-      flags: MessageFlags.IsComponentsV2,
+      flags: MessageFlags.IsComponentsV2,allowedMentions:{parse:[]},
     });
   },
 };
+

@@ -1,4 +1,5 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { checkTarget }=require("../moderation/guard");
 const { MUTED_ROLE_ID } = require("../moderation/config.js");
 const { sendModLog } = require("../utils/modlog.js");
 
@@ -8,10 +9,8 @@ module.exports={
  async execute(interaction){
   const targetUser=interaction.options.getUser("user");
   await interaction.deferReply();
-  const member=await interaction.guild.members.fetch(targetUser.id).catch(()=>null);
-  if(!member)return interaction.editReply("Couldn't find that member in this server.");
-  const actor=await interaction.guild.members.fetch(interaction.user.id).catch(()=>null);
-  if(!actor||member.id===actor.id||(actor.id!==interaction.guild.ownerId&&actor.roles.highest.comparePositionTo(member.roles.highest)<=0))return interaction.editReply("You cannot unmute yourself or a member with an equal or higher role.");
+  let member;
+  try{member=await checkTarget(interaction,targetUser.id);}catch(e){return interaction.editReply(e.message);}
   // Clear a stale legacy mute role only when it actually exists on the member.
   const legacy=MUTED_ROLE_ID&&member.roles.cache.has(MUTED_ROLE_ID)?member.roles.cache.get(MUTED_ROLE_ID):null;
   const timedOut=member.isCommunicationDisabled();

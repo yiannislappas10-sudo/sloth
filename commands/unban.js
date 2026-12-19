@@ -1,4 +1,6 @@
 const { SlashCommandBuilder, MessageFlags, PermissionFlagsBits } = require("discord.js");
+const { isId }=require("../moderation/guard");
+const { clearScheduledUnbans }=require("../moderation/store");
 const { sendModLog } = require("../utils/modlog.js");
 
 module.exports = {
@@ -13,7 +15,7 @@ module.exports = {
 
     await interaction.deferReply();
 
-    if (!/^\d{15,25}$/.test(userId)) {
+    if (!isId(userId)) {
       await interaction.editReply("That doesn't look like a valid Discord user ID.");
       return;
     }
@@ -25,6 +27,7 @@ module.exports = {
       return;
     }
 
+    clearScheduledUnbans(interaction.guild.id,userId);
     await sendModLog(interaction.client, {
       action: "✅ Unban",
       target: `<@${userId}> (${userId})`,
@@ -36,3 +39,4 @@ module.exports = {
     await interaction.editReply(`User ID \`${userId}\` has been unbanned.`);
   },
 };
+

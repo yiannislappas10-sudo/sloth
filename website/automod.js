@@ -34,7 +34,7 @@ module.exports=function({guildId,dataDir,discord,serverInfo,settings,save,isOwne
  const duration=Number(minutes??c.jailMinutes);if(!Number.isInteger(duration)||duration<0||duration>40320)throw Error("Jail duration must be 0–40320 minutes.");
  records[target]={role:jr.id,removed,actor,reason,at:new Date().toISOString(),expiresAt:duration?new Date(Date.now()+duration*60000).toISOString():null};write(records);
  // Keep managed roles; record before changing Discord so an interrupted request can be recovered.
- await discord("/guilds/"+guildId+"/members/"+target,"PATCH",{roles:[...m.roles.filter(id=>role(id)?.managed),jr.id]},reason);
+ try{await discord("/guilds/"+guildId+"/members/"+target,"PATCH",{roles:[...m.roles.filter(id=>role(id)?.managed),jr.id]},reason);}catch(e){if([400,403,404].includes(e.status)){delete records[target];write(records);}throw e;}
  }else{
  if(!old)throw Error("No saved jail record for this member.");
  const restore=old.removed.filter(id=>role(id));if(restore.some(id=>role(id).managed||role(id).position>=botTop||(!automatic&&!isOwner({id:actor})&&role(id).position>=top(a.roles))))throw Error("Sloth cannot restore all saved roles; repair role hierarchy first.");
